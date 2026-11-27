@@ -11,7 +11,7 @@ Buka `firmware/include/secrets.h`, lalu isi:
 | `WIFI_SSID`, `WIFI_PASSWORD` | WiFi **2,4 GHz**. WiFi yang minta login lewat halaman web tidak bisa dipakai; gunakan hotspot HP. |
 | `AP_PASSWORD` | Ganti. Minimal 8 karakter. |
 | `MQTT_*` | Kosongkan dulu sampai langkah 4. |
-| `DEVICE_ID` | Biarkan `lumina-desk-01`, atau samakan dengan Settings di web. |
+| `DEVICE_ID` | Biarkan `lumina-desk-01`, atau samakan dengan halaman Connection di web. |
 
 `secrets.h` tidak ikut diupload ke GitHub. Jangan menaruh password di file lain.
 
@@ -76,14 +76,16 @@ git push -u origin main
 
 ## 6. Sambungkan dashboard
 
-Di halaman Settings:
+Di halaman **Connection**:
 
 - Broker WebSocket URL: `wss://HOST-KAMU:8084/mqtt`
 - Username dan password dari EMQX
 - Device ID sama dengan `DEVICE_ID`
-- Klik **Test & connect**
+- Klik **Connect**
 
-Hasil yang diharapkan: broker connected, ESP32 online, sensor **disconnected** (memang belum dipasang), dan angka sensor tampil `—`. Username dan password harus diisi ulang setiap halaman dimuat ulang.
+Hasil yang diharapkan: status di kanan atas menjadi **Lamp online** dan kontrol di halaman **Lamp** aktif. Setiap perintah yang diterima lampu menampilkan **Confirmed by lamp**.
+
+Password tidak disimpan oleh web, jadi harus diisi ulang setiap halaman dimuat ulang. Browser HP bisa menawarkan untuk menyimpannya.
 
 ## Kalau bermasalah
 
@@ -92,5 +94,5 @@ Hasil yang diharapkan: broker connected, ESP32 online, sensor **disconnected** (
 | WiFi tidak tersambung | Antena, nama dan password, WiFi 2,4 GHz |
 | `MQTT error` | Host, username, password, internet |
 | Web "Connection error" | URL diawali `wss://`, port `8084`, diakhiri `/mqtt` |
-| Web tersambung, ESP tidak online | Device ID di web dan firmware harus sama |
-| Perintah "TIMEOUT" | ESP mati atau terputus; lihat Serial Monitor |
+| "Waiting for lamp" atau "Lamp offline" | ESP menyala dan terhubung internet; Device ID di web dan firmware sama |
+| "No reply from lamp" | ESP mati atau terputus; lihat Serial Monitor |

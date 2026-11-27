@@ -1,20 +1,15 @@
 import mqtt, { type IClientOptions, type MqttClient } from 'mqtt'
-import type { CommandAcknowledgement, ConnectionStatus, DeviceAvailability, DeviceState, LampState, SensorKey, SensorStatus, SensorStatuses, Spectrum, Telemetry } from '../../types'
-import { MQTT_TOPICS, parseAvailabilityPayload, parseSpectrumPayload, parseStatePayload, parseStatusPayload, parseTelemetryPayload } from './mqttContract'
+import type { CommandAcknowledgement, ConnectionStatus, DeviceAvailability, DeviceState, LampState } from '../../types'
+import { MQTT_TOPICS, parseAvailabilityPayload, parseStatePayload } from './mqttContract'
 
 export type MqttConfig = { url: string; username?: string; password?: string; deviceId: string; commandAckTimeoutMs?: number }
 export type MqttHandlers = {
   onStatus: (status: ConnectionStatus) => void
   onState: (state: DeviceState) => void
-  onTelemetry: (data: Telemetry) => void
-  onSpectrum: (data: { deviceId: string; timestamp: number; channels: Spectrum }) => void
   onAvailability: (status: DeviceAvailability, timestamp: number) => void
-  onDeviceStatus: (data: { timestamp: number; deviceAvailability?: DeviceAvailability; sensors: Partial<SensorStatuses> }) => void
-  onSensorStatus: (sensor: SensorKey, status: SensorStatus, timestamp: number) => void
   onCommandAcknowledgement: (acknowledgement: CommandAcknowledgement) => void
   onProtocolError: (message: string) => void
 }
-const CONTROL_QOS = new Set(['state', 'availability', 'status'])
 const commandId = () => globalThis.crypto?.randomUUID?.() ?? `lumina-${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 /** MQTT.js is used with a browser WebSocket endpoint (ws:// or wss://). */
@@ -26,10 +21,7 @@ export class LuminaMqttService {
   private pendingCommandId?: string
   private generation = 0
   private lastStateTimestamp = 0
-  private lastTelemetryTimestamp = 0
-  private lastSpectrumTimestamp = 0
   private lastAvailabilityTimestamp = 0
-  private lastStatusTimestamp = 0
 
   connect(config: MqttConfig, handlers: MqttHandlers) {
     this.disconnect()
@@ -57,7 +49,7 @@ export class LuminaMqttService {
         if (generation !== this.generation) return
         sawConnectionError = false
         hasConnected = true
-        const topics = Object.fromEntries(MQTT_TOPICS.filter((topic) => topic !== 'command').map((topic) => [`${root}/${topic}`, { qos: CONTROL_QOS.has(topic) ? 1 : 0 }]))
+        const topics = Object.fromEntries(MQTT_TOPICS.filter((topic) => topic !== 'command').map((topic) => [`${root}/${topic}`, { qos: 1 }]))
         client.subscribe(topics as import('mqtt').ISubscriptionMap, (error) => {
           if (generation === this.generation && error) handlers.onStatus('error')
         })
@@ -78,32 +70,12 @@ export class LuminaMqttService {
             handlers.onAvailability(message.status, message.timestamp)
             return
           }
-          if (topic === `${root}/status`) {
-            const message = parseStatusPayload(raw, config.deviceId)
-            if (message.timestamp <= this.lastStatusTimestamp) return
-            this.lastStatusTimestamp = message.timestamp
-            handlers.onDeviceStatus(message)
-            for (const [sensor, status] of Object.entries(message.sensors) as [SensorKey, SensorStatus][]) handlers.onSensorStatus(sensor, status, message.timestamp)
-            return
-          }
-          const data: unknown = JSON.parse(raw)
-          if (topic === `${root}/state`) {
-            const state = parseStatePayload(data, config.deviceId)
-            if (state.timestamp <= this.lastStateTimestamp) return
-            this.lastStateTimestamp = state.timestamp
-            handlers.onState(state)
-            if (state.commandId && state.commandId === this.pendingCommandId) this.acknowledge(state.commandId, handlers)
-          } else if (topic === `${root}/telemetry`) {
-            const telemetry = parseTelemetryPayload(data, config.deviceId)
-            if (telemetry.timestamp <= this.lastTelemetryTimestamp) return
-            this.lastTelemetryTimestamp = telemetry.timestamp
-            handlers.onTelemetry(telemetry)
-          } else if (topic === `${root}/spectrum`) {
-            const spectrum = parseSpectrumPayload(data, config.deviceId)
-            if (spectrum.timestamp <= this.lastSpectrumTimestamp) return
-            this.lastSpectrumTimestamp = spectrum.timestamp
-            handlers.onSpectrum(spectrum)
-          }
+          if (topic !== `${root}/state`) return
+          const state = parseStatePayload(JSON.parse(raw), config.deviceId)
+          if (state.timestamp <= this.lastStateTimestamp) return
+          this.lastStateTimestamp = state.timestamp
+          handlers.onState(state)
+          if (state.commandId && state.commandId === this.pendingCommandId) this.acknowledge(state.commandId, handlers)
         } catch (error) {
           handlers.onProtocolError(error instanceof Error ? error.message : 'Invalid MQTT payload')
         }
@@ -176,9 +148,6 @@ export class LuminaMqttService {
     this.client?.end(true)
     this.client = undefined
     this.lastStateTimestamp = 0
-    this.lastTelemetryTimestamp = 0
-    this.lastSpectrumTimestamp = 0
     this.lastAvailabilityTimestamp = 0
-    this.lastStatusTimestamp = 0
   }
 }

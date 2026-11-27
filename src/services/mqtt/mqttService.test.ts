@@ -17,8 +17,7 @@ class MockClient extends EventEmitter {
 }
 
 const makeHandlers = (): MqttHandlers => ({
-  onStatus: vi.fn(), onState: vi.fn(), onTelemetry: vi.fn(), onSpectrum: vi.fn(), onAvailability: vi.fn(),
-  onDeviceStatus: vi.fn(), onSensorStatus: vi.fn(), onCommandAcknowledgement: vi.fn(), onProtocolError: vi.fn(),
+  onStatus: vi.fn(), onState: vi.fn(), onAvailability: vi.fn(), onCommandAcknowledgement: vi.fn(), onProtocolError: vi.fn(),
 })
 const config = { url: 'ws://localhost:9001/mqtt', deviceId: 'desk' }
 const state = (timestamp: number, command_id?: string) => ({ device_id: 'desk', timestamp, command_id, power: true, brightness: 50, cct: 4000 })
@@ -88,16 +87,13 @@ describe('MQTT service transport behavior (isolated mock)', () => {
     expect(client.publishes).toHaveLength(0)
   })
 
-  it('reports malformed payloads and ignores old telemetry timestamps', () => {
-    client.send('lumina/desk/telemetry', '{broken-json')
-    client.send('lumina/desk/telemetry', { device_id: 'desk', timestamp: Date.now(), voltage: -1, current: 1, power: 0, lux: 0, uptime: 1 })
+  it('reports malformed payloads and ignores old state timestamps', () => {
+    client.send('lumina/desk/state', '{broken-json')
     expect(handlers.onProtocolError).toHaveBeenCalled()
-    const good = { device_id: 'desk', timestamp: Date.now(), voltage: 24, current: 1, power: 24, lux: 400, uptime: 5 }
-    client.send('lumina/desk/telemetry', good)
-    client.send('lumina/desk/telemetry', { ...good, timestamp: good.timestamp - 1 })
-    expect(handlers.onTelemetry).toHaveBeenCalledTimes(1)
-    client.send('lumina/desk/status', { device_id: 'desk', timestamp: Date.now() + 1, sensors: { ina226: 'online' } })
-    expect(handlers.onSensorStatus).toHaveBeenCalledWith('ina226', 'connected', expect.any(Number))
+    const timestamp = Date.now()
+    client.send('lumina/desk/state', state(timestamp))
+    client.send('lumina/desk/state', state(timestamp - 1))
+    expect(handlers.onState).toHaveBeenCalledTimes(1)
   })
 
   it('preserves connection errors when close follows an error event', () => {

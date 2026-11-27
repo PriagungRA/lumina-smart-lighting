@@ -1,7 +1,7 @@
 {
   "name": "lumina-smart-lighting",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Web control for the LUMINA ESP32 smart CCT lamp",
   "homepage": "https://priagungra.github.io/lumina-smart-lighting/",
   "repository": {

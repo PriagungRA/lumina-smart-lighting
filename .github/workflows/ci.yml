@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: cd dist && zip -qr ../lumina-web.zip .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: lumina-web.zip
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install platformio "esptool>=4.8,<5"
+      # Selalu memakai contoh kosong: image publik tidak boleh berisi kredensial.
+      - run: cp include/secrets.example.h include/secrets.h
+        working-directory: firmware
+      - run: pio run
+        working-directory: firmware
+      - name: Gabungkan jadi satu file untuk di-flash di 0x0
+        working-directory: firmware
+        run: |
+          build=.pio/build/esp32dev
+          python -m esptool --chip esp32 merge_bin -o ../lumina-firmware-offline.bin \
+            0x1000 $build/bootloader.bin \
+            0x8000 $build/partitions.bin \
+            0xe000 "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
+            0x10000 $build/firmware.bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: lumina-firmware-offline.bin
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: lumina:test
+      - name: Pastikan halaman bisa dibuka
+        run: |
+          docker run -d --name web -p 8080:80 lumina:test
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/ -o page.html
+          grep -q 'LUMINA' page.html
+          asset=$(grep -o 'assets/index-[^"]*\.js' page.html)
+          curl -fsS "http://localhost:8080/$asset" -o /dev/null

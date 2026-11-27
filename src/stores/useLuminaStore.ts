@@ -70,7 +70,8 @@ export const useLuminaStore = create<Store>((set) => ({
     const label = commandId ? 'Changed from web' : 'Changed on the lamp'
     const latest = state.activity[0]
     const merge = latest?.label === label && timestamp - latest.timestamp < ACTIVITY_MERGE_MS
-    const entry = { id: crypto.randomUUID(), label, detail: describeLamp(lamp), timestamp }
+    // crypto.randomUUID hanya ada di https/localhost, jadi tidak dipakai.
+    const entry = { id: `${timestamp}-${Math.random().toString(36).slice(2, 8)}`, label, detail: describeLamp(lamp), timestamp }
     const activity = [entry, ...state.activity.slice(merge ? 1 : 0)].slice(0, ACTIVITY_LIMIT)
     persist(ACTIVITY_KEY, activity)
     return { ...next, activity }

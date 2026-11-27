@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLuminaStore } from './useLuminaStore'
 
 const report = (timestamp: number, brightness: number, commandId?: string) => ({ deviceId: 'desk', timestamp, commandId, lamp: { power: true, brightness, cct: 4000 } })
@@ -34,6 +34,14 @@ describe('device state synchronization', () => {
     expect(useLuminaStore.getState().commandRevision).toBe(revision)
     store.setLamp({ brightness: 80 })
     expect(useLuminaStore.getState().commandRevision).toBe(revision + 1)
+  })
+
+  it('logs changes on a plain http page where crypto.randomUUID is missing', () => {
+    vi.stubGlobal('crypto', {})
+    useLuminaStore.getState().setLampFromDevice(report(1000, 30))
+    useLuminaStore.getState().setLampFromDevice(report(2000, 40))
+    expect(useLuminaStore.getState().activity).toHaveLength(1)
+    vi.unstubAllGlobals()
   })
 
   it('forgets the previous device when disconnecting', () => {
